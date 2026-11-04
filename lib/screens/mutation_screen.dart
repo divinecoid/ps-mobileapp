@@ -34,6 +34,11 @@ class _MutationScreenState extends State<MutationScreen> {
   List<Rack> _racks = [];
   Rack? _activeRack;
 
+  // Opsi 1: scan rak gudang besar (sumber) dulu, baru rak tujuan.
+  // Opsi 2: langsung scan rak tujuan.
+  bool _useSourceRack = false;
+  Rack? _sourceRack;
+
   @override
   void initState() {
     super.initState();
@@ -175,8 +180,9 @@ class _MutationScreenState extends State<MutationScreen> {
   Future<void> _handleBarcodeScanned(String barcode) async {
     final cleanedBarcode = barcode.trim();
     
-    // Step 1: Handle Rack Scanning if no active rack
-    if (_activeRack == null) {
+    // Step 1: Handle Rack Scanning (rak gudang besar jika Opsi 1, lalu rak tujuan)
+    final needSource = _useSourceRack && _sourceRack == null;
+    if (needSource || _activeRack == null) {
       // The rack list failed to load (e.g. no access / network) — say so
       // instead of calling every QR "not a valid rack", and retry the load.
       if (_racks.isEmpty && !_isLoadingRacks) {
@@ -190,15 +196,24 @@ class _MutationScreenState extends State<MutationScreen> {
         orElse: () => Rack(id: '', code: '', name: '', warehouseId: ''),
       );
 
-      if (rack.id.isNotEmpty) {
+      if (rack.id.isEmpty) {
+        SoundService().playError();
+        Toast.show(context, '⚠️ Barcode bukan QR Rak yang valid');
+      } else if (needSource) {
+        setState(() {
+          _sourceRack = rack;
+        });
+        SoundService().playSuccess();
+        Toast.show(context, '✅ Rak asal: ${rack.displayName}');
+      } else if (_sourceRack != null && rack.id == _sourceRack!.id) {
+        SoundService().playError();
+        Toast.show(context, '⚠️ Rak tujuan tidak boleh sama dengan rak asal');
+      } else {
         setState(() {
           _activeRack = rack;
         });
         SoundService().playSuccess();
-        Toast.show(context, '✅ Rak terpilih: ${rack.displayName}');
-      } else {
-        SoundService().playError();
-        Toast.show(context, '⚠️ Barcode bukan QR Rak yang valid');
+        Toast.show(context, '✅ Rak tujuan: ${rack.displayName}');
       }
       return;
     }
@@ -214,7 +229,7 @@ class _MutationScreenState extends State<MutationScreen> {
     _scannerController.stop();
 
     try {
-      final result = await MutationService.validateBarcode(cleanedBarcode);
+      final result = await MutationService.validateBarcode(cleanedBarcode, sourceRackId: _sourceRack?.id);
       
       if (result['success']) {
         final data = result['data'];
@@ -309,6 +324,7 @@ class _MutationScreenState extends State<MutationScreen> {
       final result = await MutationService.submitMutation(
         items: submitItems,
         notes: _notesController.text.trim(),
+        sourceRackId: _sourceRack?.id,
       );
 
       if (!mounted) return;
@@ -341,6 +357,7 @@ class _MutationScreenState extends State<MutationScreen> {
                 _scannedBarcodes.clear();
                 _notesController.clear();
                 _activeRack = null;
+                _sourceRack = null;
               });
             },
             child: Text('OK'),
@@ -395,6 +412,28 @@ class _MutationScreenState extends State<MutationScreen> {
         drawer: AppDrawer(onMenuSelected: (menu) => _handleMenuSelection(context, menu)),
         body: Column(
           children: [
+            Container(
+              color: Colors.white,
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('Rak Asal + Tujuan', style: TextStyle(fontSize: 12))),
+                    ButtonSegment(value: false, label: Text('Rak Tujuan Saja', style: TextStyle(fontSize: 12))),
+                  ],
+                  selected: {_useSourceRack},
+                  onSelectionChanged: _scannedBarcodes.isNotEmpty
+                      ? null
+                      : (v) => setState(() {
+                            _useSourceRack = v.first;
+                            _sourceRack = null;
+                            _activeRack = null;
+                          }),
+                ),
+              ),
+            ),
             Expanded(
               flex: 2,
               child: Stack(
@@ -414,19 +453,27 @@ class _MutationScreenState extends State<MutationScreen> {
                     top: 20, left: 0, right: 0,
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      color: _activeRack == null ? Colors.orange.withOpacity(0.8) : Colors.black.withOpacity(0.6),
+                      color: _activeRack == null || (_useSourceRack && _sourceRack == null) ? Colors.orange.withOpacity(0.8) : Colors.black.withOpacity(0.6),
                       child: Text(
-                        _activeRack == null ? 'MOHON SCAN QR RAK DULU' : 'SCAN BARCODE BARANG (Rak: ${_activeRack!.code})', 
+                        _useSourceRack && _sourceRack == null
+                            ? 'SCAN QR RAK ASAL DULU'
+                            : _activeRack == null
+                                ? 'SCAN QR RAK TUJUAN'
+                                : 'SCAN BARCODE BARANG (${_sourceRack != null ? '${_sourceRack!.code} → ' : 'Ke: '}${_activeRack!.code})',
                         textAlign: TextAlign.center, 
                         style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)
                       ),
                     ),
                   ),
-                  if (_activeRack != null)
+                  if (_activeRack != null || _sourceRack != null)
                     Positioned(
                       top: 60, right: 16,
                       child: ElevatedButton.icon(
-                        onPressed: () => setState(() => _activeRack = null),
+                        onPressed: () => setState(() {
+                          _activeRack = null;
+                          _sourceRack = null;
+                          _scannedBarcodes.clear();
+                        }),
                         icon: Icon(Icons.refresh, size: 16),
                         label: Text('Ganti Rak', style: TextStyle(fontSize: 12)),
                         style: ElevatedButton.styleFrom(

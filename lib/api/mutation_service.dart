@@ -9,12 +9,13 @@ class MutationService {
   /// 
   /// Returns:
   /// - Map containing success status and parsed data
-  static Future<Map<String, dynamic>> validateBarcode(String barcode) async {
+  static Future<Map<String, dynamic>> validateBarcode(String barcode, {String? sourceRackId}) async {
     try {
       final response = await ApiClient.dio.post(
         '/mutation/validate',
         data: {
           'barcode': barcode,
+          if (sourceRackId != null) 'source_rack_id': sourceRackId,
         },
       );
 
@@ -53,6 +54,7 @@ class MutationService {
   static Future<Map<String, dynamic>> submitMutation({
     required List<Map<String, dynamic>> items,
     String? notes,
+    String? sourceRackId,
   }) async {
     if (items.isEmpty) {
       return {
@@ -67,6 +69,7 @@ class MutationService {
         '/mutation',
         data: {
           'items': items,
+          if (sourceRackId != null) 'source_rack_id': sourceRackId,
           'notes': notes ?? '',
         },
       );

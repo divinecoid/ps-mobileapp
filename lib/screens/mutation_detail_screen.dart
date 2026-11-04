@@ -135,7 +135,8 @@ class MutationDetailScreen extends StatelessWidget {
                             Icon(Icons.location_on, size: 14, color: Colors.grey),
                             SizedBox(width: 4),
                             Text(
-                              'Rak: ${detail.rackName ?? '-'}',
+                              '${detail.fromRackName ?? 'Gudang besar'}${detail.fromWarehouse != null ? ' (${detail.fromWarehouse})' : ''}'
+                              ' → ${detail.rackName ?? '-'}${detail.toWarehouse != null ? ' (${detail.toWarehouse})' : ''}',
                               style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                             ),
                           ],

@@ -4,11 +4,17 @@ class MutationDetail {
   final String barcode;
   final String? rackId;
   final String? rackName;
+  final String? fromRackName;
+  final String? fromWarehouse;
+  final String? toWarehouse;
 
   MutationDetail({
     required this.barcode,
     this.rackId,
     this.rackName,
+    this.fromRackName,
+    this.fromWarehouse,
+    this.toWarehouse,
   });
 
   factory MutationDetail.fromJson(Map<String, dynamic> json) {
@@ -16,6 +22,9 @@ class MutationDetail {
       barcode: json['barcode'] as String,
       rackId: json['rack_id'] as String?,
       rackName: json['rack']?['name'] as String?,
+      fromRackName: json['from_rack']?['name'] as String?,
+      fromWarehouse: json['from_warehouse'] as String?,
+      toWarehouse: json['to_warehouse'] as String?,
     );
   }
 }

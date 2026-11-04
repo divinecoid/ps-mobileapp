@@ -172,14 +172,60 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
                   'Tidak ada stok di rak ini',
                   Colors.grey.shade400,
                 )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
-                  itemCount: stock.items.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) => _itemCard(stock.items[i]),
-                ),
+              : _buildGroupedList(stock.items),
         ),
       ],
+    );
+  }
+
+  /// Daftar datar per ukuran, dengan header subtotal tiap model + warna.
+  Widget _buildGroupedList(List<RackStockItem> items) {
+    final rows = <Widget>[];
+    var i = 0;
+    while (i < items.length) {
+      final head = items[i];
+      var j = i;
+      var subtotal = 0;
+      while (j < items.length &&
+          items[j].model == head.model &&
+          items[j].color == head.color) {
+        subtotal += items[j].quantity;
+        j++;
+      }
+      rows.add(_groupHeader(head, subtotal));
+      for (var k = i; k < j; k++) {
+        rows.add(_itemCard(items[k]));
+      }
+      i = j;
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+      itemCount: rows.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, idx) => rows[idx],
+    );
+  }
+
+  Widget _groupHeader(RackStockItem head, int subtotal) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${head.model} • ${head.color}',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+          ),
+          Text(
+            'Subtotal $subtotal pcs',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[800],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -204,16 +250,11 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.model,
+                  'Ukuran ${item.size}',
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${item.color} • ${item.size}',
-                  style: TextStyle(color: Colors.grey[700]),
                 ),
               ],
             ),
