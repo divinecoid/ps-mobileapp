@@ -11,6 +11,7 @@ import '../screens/manual_outbound_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/bluetooth_pairing_screen.dart';
 import '../screens/stock_check_screen.dart';
+import '../screens/stock_opname_screen.dart';
 import '../state/auth_provider.dart';
 import 'package:provider/provider.dart';
 import '../components/toast.dart';
@@ -110,7 +111,12 @@ class NavigationHelper {
         return true;
 
       case 'stock_opname':
-        // TODO: Navigate to stock opname screen
+        if (currentScreen != 'stock_opname') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const StockOpnameScreen()),
+          );
+        }
         return true;
 
       case 'mutasi':

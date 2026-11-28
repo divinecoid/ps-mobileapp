@@ -81,6 +81,9 @@ class _OrderScreenState extends State<OrderScreen> {
           'customerPhone': o['customer_phone'] ?? '-',
           'customerAddress': o['customer_address'] ?? '-',
           'marketplaceId': o['marketplace_id'],
+          'serviceType': o['service_type'],
+          'serviceTypeLabel': o['service_type_label'],
+          'courier': o['shipping_courier'],
         };
       }).toList();
 
@@ -449,6 +452,11 @@ class _OrderScreenState extends State<OrderScreen> {
               ),
               SizedBox(height: 12),
 
+              if (order['serviceType'] != null || order['courier'] != null) ...[
+                _shippingRow(order),
+                SizedBox(height: 8),
+              ],
+
               _iconText(Icons.store, order['marketplaceId']),
               SizedBox(height: 8),
 
@@ -479,6 +487,30 @@ class _OrderScreenState extends State<OrderScreen> {
         SizedBox(width: 8),
         Expanded(
           child: Text(text ?? '-', style: TextStyle(color: Colors.grey[700])),
+        ),
+      ],
+    );
+  }
+
+  /// Tipe pesanan (Instant / Same Day ditonjolkan) dan kurir.
+  Widget _shippingRow(Map<String, dynamic> order) {
+    final type = order['serviceType'];
+    final color = type == 'instant'
+        ? Colors.red.shade700
+        : type == 'sameday'
+            ? Colors.orange.shade800
+            : Colors.blueGrey;
+    return Row(
+      children: [
+        if (order['serviceTypeLabel'] != null) ...[
+          _badge(order['serviceTypeLabel'].toString().toUpperCase(), color),
+          SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Text(
+            order['courier']?.toString() ?? '',
+            style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -574,6 +606,10 @@ class _OrderScreenState extends State<OrderScreen> {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           SizedBox(height: 8),
+          if (o['serviceType'] != null || o['courier'] != null) ...[
+            _shippingRow(o),
+            SizedBox(height: 8),
+          ],
           _iconText(Icons.location_on, o['customerAddress']),
           SizedBox(height: 8),
           _iconText(Icons.phone, o['customerPhone']),

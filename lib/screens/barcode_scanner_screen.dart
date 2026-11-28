@@ -113,6 +113,8 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
   }
 
   void _showToast(String message, {bool isError = false}) {
+    // The caller may answer after the camera screen was closed.
+    if (!mounted) return;
     setState(() {
       _toastMessage = message;
       _isToastError = isError;
