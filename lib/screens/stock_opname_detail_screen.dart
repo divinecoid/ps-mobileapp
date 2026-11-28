@@ -98,7 +98,9 @@ class _StockOpnameDetailScreenState extends State<StockOpnameDetailScreen> {
             contentPadding: EdgeInsets.zero,
             dense: true,
             title: Text('${item['model']} • ${item['color']} • ${item['size']}'),
-            subtitle: Text('Sistem ${item['system_qty']} · Fisik ${item['counted_qty']}'),
+            subtitle: Text(
+              'Sistem ${item['system_qty']} · Fisik ${item['counted_qty']}${item['manual'] == true ? ' (diketik)' : ''}',
+            ),
             trailing: Text(
               diff == 0 ? 'Cocok' : '${diff > 0 ? '+' : ''}$diff',
               style: TextStyle(

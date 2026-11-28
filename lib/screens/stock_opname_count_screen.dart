@@ -5,10 +5,11 @@ import '../api/stock_opname_service.dart';
 import '../utils/sound_service.dart';
 import 'barcode_scanner_screen.dart';
 import 'stock_opname_detail_screen.dart';
+import 'stock_opname_quantity_dialog.dart';
 
-/// Menghitung satu rak: scan semua barang (kamera atau scanner fisik), lihat
-/// selisih terhadap sistem, lalu simpan. Hasil scan disimpan sebagai draft di
-/// HP supaya tidak hilang bila aplikasi tertutup.
+/// Menghitung satu rak: scan barang (kamera atau scanner fisik) atau ketik
+/// jumlahnya, lihat selisih terhadap sistem, lalu simpan. Hitungan disimpan
+/// sebagai draft di HP supaya tidak hilang bila aplikasi tertutup.
 class StockOpnameCountScreen extends StatefulWidget {
   final OpnameRack rack;
 
@@ -25,6 +26,9 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
 
   /// Barcode yang sudah di-scan; dipakai kamera untuk menolak duplikat.
   final List<String> _codes = [];
+
+  /// Jumlah yang diketik per barang (key model|warna|ukuran).
+  final Map<String, OpnameTyped> _typed = {};
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
 
@@ -52,11 +56,19 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
     try {
       final saved = await _storage.read(key: _draftKey);
       if (saved == null || !mounted) return;
-      final scans = (jsonDecode(saved) as List<dynamic>)
+      final draft = jsonDecode(saved);
+      // Versi pertama hanya menyimpan daftar scan.
+      final scans = ((draft is List ? draft : draft['scans']) as List<dynamic>? ?? [])
           .map((e) => OpnameScan.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      if (scans.isEmpty) return;
+      final typed = ((draft is List ? null : draft['typed']) as List<dynamic>? ?? [])
+          .map((e) => OpnameTyped.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      if (scans.isEmpty && typed.isEmpty) return;
       setState(() {
+        for (final entry in typed) {
+          _typed['${entry.modelId}|${entry.colorId}|${entry.sizeId}'] = entry;
+        }
         for (final scan in scans) {
           if (!_codes.contains(scan.barcode)) {
             _scans.add(scan);
@@ -64,7 +76,7 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
           }
         }
       });
-      _message('Melanjutkan hitungan sebelumnya (${scans.length} barcode)');
+      _message('Melanjutkan hitungan sebelumnya (${scans.length} barcode, ${typed.length} jumlah diketik)');
     } catch (_) {
       // Draft rusak: mulai dari kosong.
     }
@@ -72,10 +84,16 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
 
   Future<void> _saveDraft() async {
     try {
-      if (_scans.isEmpty) {
+      if (_scans.isEmpty && _typed.isEmpty) {
         await _storage.delete(key: _draftKey);
       } else {
-        await _storage.write(key: _draftKey, value: jsonEncode(_scans.map((s) => s.toJson()).toList()));
+        await _storage.write(
+          key: _draftKey,
+          value: jsonEncode({
+            'scans': [for (final s in _scans) s.toJson()],
+            'typed': [for (final t in _typed.values) t.toJson()],
+          }),
+        );
       }
     } catch (_) {
       // Draft hanya cadangan; hitungan di layar tetap ada.
@@ -136,6 +154,8 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
       final label = '${scan.model} ${scan.color} ${scan.size} (+${scan.units})';
       if (scan.result != 'found') {
         report('$label — ${scan.note ?? scan.result}', error: true);
+      } else if (_typed.containsKey(scan.key)) {
+        report('Jumlah ${scan.model} ${scan.color} ${scan.size} sudah diketik, scan ini tidak menambah hitungan', error: true);
       } else {
         report(replaced > 0 ? '$label, $replaced satuan di dalamnya digabung' : label);
       }
@@ -164,20 +184,49 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
     );
   }
 
-  int get _counted => _scans.fold(0, (sum, s) => sum + s.units);
+  int get _counted => _rows.fold(0, (sum, r) => sum + r.counted);
   int get _expected => widget.rack.items.fold(0, (sum, i) => sum + i.quantity);
 
+  int _scanned(String key) => _scans.where((s) => s.key == key).fold(0, (sum, s) => sum + s.units);
+
   /// Per model/warna/ukuran: qty sistem vs hasil hitung.
-  List<({String label, int system, int counted})> get _rows {
-    final rows = <String, ({String label, int system, int counted})>{
+  List<_Row> get _rows {
+    final rows = <String, _Row>{
       for (final item in widget.rack.items)
-        item.key: (label: '${item.model} • ${item.color} • ${item.size}', system: item.quantity, counted: 0),
+        item.key: _Row(item.key, item.model, item.color, item.size, system: item.quantity),
     };
     for (final scan in _scans) {
-      final row = rows[scan.key] ?? (label: '${scan.model} • ${scan.color} • ${scan.size}', system: 0, counted: 0);
-      rows[scan.key] = (label: row.label, system: row.system, counted: row.counted + scan.units);
+      rows.putIfAbsent(scan.key, () => _Row(scan.key, scan.model, scan.color, scan.size)).counted += scan.units;
     }
+    // Jumlah yang diketik adalah total barang itu, apa pun hasil scannya.
+    _typed.forEach((key, entry) {
+      rows.putIfAbsent(key, () => _Row(key, entry.model, entry.color, entry.size))
+        ..counted = entry.quantity
+        ..typed = true;
+    });
     return rows.values.toList()..sort((a, b) => a.label.compareTo(b.label));
+  }
+
+  /// Mengetik jumlah satu barang; tanpa [row] menambah barang yang tidak terdaftar.
+  Future<void> _editQuantity([_Row? row]) async {
+    final result = await showDialog<OpnameQuantityResult>(
+      context: context,
+      builder: (_) => StockOpnameQuantityDialog(
+        target: row == null ? null : (key: row.key, model: row.model, color: row.color, size: row.size),
+        typed: _typed,
+        scanned: _scanned,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      final entry = result.entry;
+      if (entry == null) {
+        _typed.remove(result.key);
+      } else {
+        _typed[result.key] = entry;
+      }
+    });
+    await _saveDraft();
   }
 
   Future<void> _submit() async {
@@ -192,6 +241,7 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Sistem $_expected pcs, fisik $_counted pcs (selisih ${difference > 0 ? '+' : ''}$difference).'),
+            if (_typed.isNotEmpty) Text('${_typed.length} barang memakai jumlah yang diketik.'),
             const SizedBox(height: 8),
             const Text('Stok di sistem tidak diubah; hasil disimpan sebagai laporan.'),
             TextField(controller: notes, decoration: const InputDecoration(labelText: 'Catatan (opsional)')),
@@ -208,9 +258,15 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
     setState(() => _saving = true);
     try {
       await _queue;
-      final result = await StockOpnameService.submit(widget.rack.id, List.of(_codes), notes.text.trim());
+      final result = await StockOpnameService.submit(
+        widget.rack.id,
+        List.of(_codes),
+        List.of(_typed.values),
+        notes.text.trim(),
+      );
       _scans.clear();
       _codes.clear();
+      _typed.clear();
       await _saveDraft();
       if (!mounted) return;
       await Navigator.pushReplacement(
@@ -263,6 +319,7 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   Text('Sistem $_expected pcs · Terhitung $_counted pcs'),
+                  const Text('Scan barang, atau ketuk barang di Ringkasan untuk mengetik jumlah.', style: TextStyle(fontSize: 12)),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _input,
@@ -325,22 +382,44 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
 
   Widget _buildSummary() {
     final rows = _rows;
-    if (rows.isEmpty) {
-      return const Center(child: Text('Menurut sistem rak ini kosong.'));
-    }
+    // Baris terakhir: tombol untuk barang yang tidak ada di daftar.
     return ListView.separated(
-      itemCount: rows.length,
+      itemCount: rows.length + 1,
       separatorBuilder: (_, __) => const Divider(height: 1),
       itemBuilder: (_, index) {
+        if (index == rows.length) {
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                if (rows.isEmpty)
+                  const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Menurut sistem rak ini kosong.')),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _editQuantity(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tambah barang'),
+                ),
+              ],
+            ),
+          );
+        }
         final row = rows[index];
         final difference = row.counted - row.system;
         return ListTile(
           dense: true,
+          onTap: _saving ? null : () => _editQuantity(row),
           title: Text(row.label),
-          subtitle: Text('Sistem ${row.system} · Fisik ${row.counted}'),
-          trailing: Icon(
-            difference == 0 ? Icons.check_circle : (difference < 0 ? Icons.remove_circle_outline : Icons.add_circle),
-            color: difference == 0 ? Colors.green : (difference < 0 ? Colors.orange : Colors.red),
+          subtitle: Text('Sistem ${row.system} · Fisik ${row.counted}${row.typed ? ' (diketik)' : ''}'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                difference == 0 ? Icons.check_circle : (difference < 0 ? Icons.remove_circle_outline : Icons.add_circle),
+                color: difference == 0 ? Colors.green : (difference < 0 ? Colors.orange : Colors.red),
+              ),
+              const SizedBox(width: 12),
+              Icon(Icons.edit_outlined, size: 20, color: Colors.grey.shade600),
+            ],
           ),
         );
       },
@@ -373,4 +452,19 @@ class _StockOpnameCountScreenState extends State<StockOpnameCountScreen> {
       },
     );
   }
+}
+
+/// Satu baris ringkasan hitungan.
+class _Row {
+  final String key;
+  final String model;
+  final String color;
+  final String size;
+  final int system;
+  int counted = 0;
+  bool typed = false;
+
+  _Row(this.key, this.model, this.color, this.size, {this.system = 0});
+
+  String get label => '$model • $color • $size';
 }

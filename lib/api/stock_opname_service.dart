@@ -72,6 +72,72 @@ class OpnameScan {
       };
 }
 
+/// Jumlah yang diketik untuk satu barang; menjadi total barang itu.
+/// Disimpan juga sebagai draft, karena itu bisa toJson.
+class OpnameTyped {
+  final String modelId;
+  final String colorId;
+  final String sizeId;
+  final String model;
+  final String color;
+  final String size;
+  final int quantity;
+
+  OpnameTyped({
+    required this.modelId,
+    required this.colorId,
+    required this.sizeId,
+    required this.model,
+    required this.color,
+    required this.size,
+    required this.quantity,
+  });
+
+  OpnameTyped.fromJson(Map<String, dynamic> json)
+      : modelId = json['model_id'] as String,
+        colorId = json['color_id'] as String,
+        sizeId = json['size_id'] as String,
+        model = json['model'] as String? ?? '-',
+        color = json['color'] as String? ?? '-',
+        size = json['size'] as String? ?? '-',
+        quantity = (json['quantity'] as num).toInt();
+
+  Map<String, dynamic> toJson() => {
+        'model_id': modelId,
+        'color_id': colorId,
+        'size_id': sizeId,
+        'model': model,
+        'color': color,
+        'size': size,
+        'quantity': quantity,
+      };
+}
+
+class OpnameOption {
+  final String id;
+  final String name;
+
+  OpnameOption.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        name = json['name'] as String? ?? '-';
+}
+
+/// Pilihan untuk menambah barang yang tidak ada di daftar rak.
+class OpnameOptions {
+  final List<OpnameOption> models;
+  final List<OpnameOption> colors;
+  final List<OpnameOption> sizes;
+
+  OpnameOptions.fromJson(Map<String, dynamic> json)
+      : models = _list(json['models']),
+        colors = _list(json['colors']),
+        sizes = _list(json['sizes']);
+
+  static List<OpnameOption> _list(dynamic data) => (data as List<dynamic>? ?? [])
+      .map((e) => OpnameOption.fromJson(Map<String, dynamic>.from(e)))
+      .toList();
+}
+
 /// Semua method melempar [String] berisi pesan error yang siap ditampilkan.
 class StockOpnameService {
   static Future<dynamic> _data(Future<Response> Function() call, String fallback) async {
@@ -106,12 +172,27 @@ class StockOpnameService {
     return OpnameScan.fromJson(Map<String, dynamic>.from(data));
   }
 
+  static Future<OpnameOptions> options() async {
+    final data = await _data(() => ApiClient.dio.get('/stock-opname/options'), 'Gagal memuat daftar barang.');
+    return OpnameOptions.fromJson(Map<String, dynamic>.from(data));
+  }
+
   /// Menyimpan hasil hitung. Stok sistem tidak diubah.
-  static Future<Map<String, dynamic>> submit(String rackId, List<String> barcodes, String notes) async {
+  static Future<Map<String, dynamic>> submit(
+    String rackId,
+    List<String> barcodes,
+    List<OpnameTyped> manual,
+    String notes,
+  ) async {
     final data = await _data(
       () => ApiClient.dio.post(
         '/stock-opname',
-        data: {'rack_id': rackId, 'barcodes': barcodes, 'notes': notes},
+        data: {
+          'rack_id': rackId,
+          'barcodes': barcodes,
+          'manual': [for (final m in manual) m.toJson()],
+          'notes': notes,
+        },
         // Rak dengan ribuan barcode butuh waktu lebih lama.
         options: Options(sendTimeout: const Duration(minutes: 2), receiveTimeout: const Duration(minutes: 2)),
       ),
