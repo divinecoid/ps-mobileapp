@@ -307,6 +307,19 @@ class _AppDrawerState extends State<AppDrawer> {
                             vertical: 4,
                           ),
                           child: _buildScanSubmenuItem(
+                            title: 'Penjualan Offline',
+                            icon: Icons.storefront,
+                            color: Colors.indigo.shade100,
+                            iconColor: Colors.indigo.shade700,
+                            onTap: () => _handleMenuTap('offline_sale'),
+                          ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: _buildScanSubmenuItem(
                             title: 'Inbound',
                             icon: Icons.input,
                             color: Colors.blue.shade100,
