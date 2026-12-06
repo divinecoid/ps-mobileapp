@@ -39,6 +39,14 @@ class _MutationScreenState extends State<MutationScreen> {
   bool _useSourceRack = false;
   Rack? _sourceRack;
 
+  // Satu barang diproses dalam satu waktu: kamera terus mengirim deteksi,
+  // termasuk saat barang sedang dicek atau popup Gagal masih terbuka.
+  bool _isCheckingItem = false;
+  // Barang yang baru ditolak diabaikan sebentar setelah OK, agar popup tidak
+  // langsung muncul lagi karena kamera masih mengarah ke QR yang sama.
+  String? _rejectedBarcode;
+  DateTime? _rejectedUntil;
+
   @override
   void initState() {
     super.initState();
@@ -198,7 +206,7 @@ class _MutationScreenState extends State<MutationScreen> {
 
       if (rack.id.isEmpty) {
         SoundService().playError();
-        Toast.show(context, '⚠️ Barcode bukan QR Rak yang valid');
+        Toast.show(context, '⚠️ Barcode bukan QR Rak yang valid', isError: true);
       } else if (needSource) {
         setState(() {
           _sourceRack = rack;
@@ -207,7 +215,7 @@ class _MutationScreenState extends State<MutationScreen> {
         Toast.show(context, '✅ Rak asal: ${rack.displayName}');
       } else if (_sourceRack != null && rack.id == _sourceRack!.id) {
         SoundService().playError();
-        Toast.show(context, '⚠️ Rak tujuan tidak boleh sama dengan rak asal');
+        Toast.show(context, '⚠️ Rak tujuan tidak boleh sama dengan rak asal', isError: true);
       } else {
         setState(() {
           _activeRack = rack;
@@ -219,18 +227,24 @@ class _MutationScreenState extends State<MutationScreen> {
     }
 
     // Step 2: Handle Item Scanning
+    if (_isCheckingItem) return;
+    if (cleanedBarcode == _rejectedBarcode && DateTime.now().isBefore(_rejectedUntil!)) return;
+
     if (_scannedBarcodes.any((b) => b.barcode == cleanedBarcode)) {
       SoundService().playError();
-      Toast.show(context, '⚠️ Barcode sudah ada di daftar');
+      Toast.show(context, '⚠️ Barcode sudah ada di daftar', isError: true);
       return;
     }
 
     // Stop scanner while validating
+    _isCheckingItem = true;
     _scannerController.stop();
 
     try {
-      final result = await MutationService.validateBarcode(cleanedBarcode, sourceRackId: _sourceRack?.id);
+      final result = await MutationService.validateBarcode(cleanedBarcode, rackId: _activeRack!.id, sourceRackId: _sourceRack?.id);
       
+      if (!mounted) return;
+
       if (result['success']) {
         final data = result['data'];
         final model = data['model'];
@@ -259,16 +273,23 @@ class _MutationScreenState extends State<MutationScreen> {
         SoundService().playSuccess();
         Toast.show(context, '✅ Item ditambahkan ke ${_activeRack!.code}');
       } else {
-        SoundService().playError();
-        Toast.show(context, '❌ ${result['message']}');
+        await _rejectItem(cleanedBarcode, '${result['message']}');
       }
     } catch (e) {
-      SoundService().playError();
-      Toast.show(context, '❌ Error validasi: $e');
+      if (mounted) await _rejectItem(cleanedBarcode, 'Error validasi: $e');
     } finally {
+      _isCheckingItem = false;
       // Resume scanner
-      _scannerController.start();
+      if (mounted) _scannerController.start();
     }
+  }
+
+  /// Popup yang harus ditutup dengan OK, supaya barang yang gagal tidak terlewat.
+  Future<void> _rejectItem(String barcode, String message) async {
+    SoundService().playError();
+    await _showErrorDialog(message);
+    _rejectedBarcode = barcode;
+    _rejectedUntil = DateTime.now().add(const Duration(seconds: 3));
   }
 
 
@@ -332,7 +353,7 @@ class _MutationScreenState extends State<MutationScreen> {
       if (result['success']) {
         _showSuccessDialog(result['data']);
       } else {
-        _showErrorDialog(result['message'], result['data']);
+        _showErrorDialog(result['message']);
       }
     } catch (e) {
       if (!mounted) return;
@@ -367,9 +388,10 @@ class _MutationScreenState extends State<MutationScreen> {
     );
   }
 
-  void _showErrorDialog(String message, dynamic data) {
-    showDialog(
+  Future<void> _showErrorDialog(String message) {
+    return showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: Text('Gagal'),
         content: Text(message),

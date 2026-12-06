@@ -3,7 +3,10 @@
     <uses-feature android:name="android.hardware.camera" />
     <uses-feature android:name="android.hardware.camera.autofocus" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- allowBackup=false: data login terenkripsi yang dipulihkan dari backup
+         tidak bisa dibaca, karena kuncinya tidak ikut dibackup. -->
     <application
+        android:allowBackup="false"
         android:label="PS Mobile"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

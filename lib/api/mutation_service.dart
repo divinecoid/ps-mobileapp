@@ -6,15 +6,17 @@ class MutationService {
   /// 
   /// Parameters:
   /// - barcode: Barcode string to validate
+  /// - rackId: Destination rack, so a mismatched item is rejected at scan time
   /// 
   /// Returns:
   /// - Map containing success status and parsed data
-  static Future<Map<String, dynamic>> validateBarcode(String barcode, {String? sourceRackId}) async {
+  static Future<Map<String, dynamic>> validateBarcode(String barcode, {String? rackId, String? sourceRackId}) async {
     try {
       final response = await ApiClient.dio.post(
         '/mutation/validate',
         data: {
           'barcode': barcode,
+          if (rackId != null) 'rack_id': rackId,
           if (sourceRackId != null) 'source_rack_id': sourceRackId,
         },
       );

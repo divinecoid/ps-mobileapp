@@ -200,13 +200,26 @@ class _OutboundScreenState extends State<OutboundScreen> {
           }
         }
 
+        // Marketplace names -> values printed in barcodes (set up by admin as SKU alias)
+        final rawAliases = response['data']['aliases'];
+        String alias(String type, String value) {
+          final table = rawAliases is Map ? rawAliases[type] : null;
+          if (table is! Map) return value;
+          final key = value.toLowerCase().replaceAll(
+            RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+            '',
+          );
+          final target = table[key];
+          return target is String && target.isNotEmpty ? target : value;
+        }
+
         // Group items by SKU-Color-Size
         final Map<String, GroupedProductItem> groupedMap = {};
 
         for (var item in expandedItems) {
-          final sku = item['sku'] as String;
-          final color = item['color'] as String;
-          final size = item['size'] as String;
+          final sku = alias('sku', item['sku'] as String);
+          final color = alias('color', item['color'] as String);
+          final size = alias('size', item['size'] as String);
           final id = item['id'] as String;
 
           // Create unique key for grouping
@@ -331,7 +344,7 @@ class _OutboundScreenState extends State<OutboundScreen> {
         if (i < group.orderItemIds.length) {
           orderItemsPayload.add({
             'id': group.orderItemIds[i],
-            'scanned_barcodes': [group.scannedBarcodes[i]]
+            'scanned_barcodes': [group.scannedBarcodes[i]],
           });
         }
       }
@@ -648,17 +661,21 @@ class _OutboundScreenState extends State<OutboundScreen> {
 
     setState(() {
       _groupedProducts.removeAt(index);
-      _products.removeWhere((p) =>
-          p.sku.toLowerCase() == group.sku.toLowerCase() &&
-          (group.color.isEmpty || p.nama.toLowerCase().contains(group.color.toLowerCase())) &&
-          (group.size.isEmpty || p.nama.toLowerCase().contains(group.size.toLowerCase()))
+      _products.removeWhere(
+        (p) =>
+            p.sku.toLowerCase() == group.sku.toLowerCase() &&
+            (group.color.isEmpty ||
+                p.nama.toLowerCase().contains(group.color.toLowerCase())) &&
+            (group.size.isEmpty ||
+                p.nama.toLowerCase().contains(group.size.toLowerCase())),
       );
     });
 
     try {
       await NotificationService.createNotification(
         title: 'Outbound: Hapus Produk',
-        message: 'Grup produk "${group.displayName}" dihapus dari outbound resi $resiText',
+        message:
+            'Grup produk "${group.displayName}" dihapus dari outbound resi $resiText',
         type: 'outbound_delete',
         data: {
           'order_id': _orderData?['id'],
@@ -673,7 +690,10 @@ class _OutboundScreenState extends State<OutboundScreen> {
     }
 
     if (mounted) {
-      Toast.show(context, 'Grup produk "${group.displayName}" berhasil dihapus');
+      Toast.show(
+        context,
+        'Grup produk "${group.displayName}" berhasil dihapus',
+      );
     }
   }
 
@@ -1220,15 +1240,14 @@ class ParsedSkuItem {
   final String? warna;
   final String? ukuran;
 
-  ParsedSkuItem({
-    required this.sku,
-    this.logo,
-    this.warna,
-    this.ukuran,
-  });
+  ParsedSkuItem({required this.sku, this.logo, this.warna, this.ukuran});
 }
 
-List<ParsedSkuItem> parseSku(String skuText, {String warnaString = '', String? ukuran}) {
+List<ParsedSkuItem> parseSku(
+  String skuText, {
+  String warnaString = '',
+  String? ukuran,
+}) {
   final regex = RegExp(r'^(?:(PAKET(\d+))-)?(?:(.+?)\*)?([^+]+)(?:\+(.+))?$');
   final match = regex.firstMatch(skuText);
 
@@ -1241,7 +1260,9 @@ List<ParsedSkuItem> parseSku(String skuText, {String warnaString = '', String? u
   final extra = match.group(5);
 
   final RegExp colorSplitRegExp = RegExp(r'[|=]');
-  final List<String> warnaList = warnaString.isNotEmpty ? warnaString.split(colorSplitRegExp) : [];
+  final List<String> warnaList = warnaString.isNotEmpty
+      ? warnaString.split(colorSplitRegExp)
+      : [];
   final List<ParsedSkuItem> result = [];
 
   for (int i = 0; i < jumlah; i++) {
@@ -1249,21 +1270,25 @@ List<ParsedSkuItem> parseSku(String skuText, {String warnaString = '', String? u
     if (i < warnaList.length && warnaList[i].trim().isNotEmpty) {
       warna = warnaList[i].trim();
     }
-    result.add(ParsedSkuItem(
-      sku: skuUtama.trim(),
-      logo: logo?.trim(),
-      warna: warna,
-      ukuran: ukuran,
-    ));
+    result.add(
+      ParsedSkuItem(
+        sku: skuUtama.trim(),
+        logo: logo?.trim(),
+        warna: warna,
+        ukuran: ukuran,
+      ),
+    );
   }
 
   if (extra != null && extra.trim().isNotEmpty) {
-    result.add(ParsedSkuItem(
-      sku: extra.trim(),
-      logo: null,
-      warna: 'Hitam',
-      ukuran: ukuran,
-    ));
+    result.add(
+      ParsedSkuItem(
+        sku: extra.trim(),
+        logo: null,
+        warna: 'Hitam',
+        ukuran: ukuran,
+      ),
+    );
   }
 
   return result;
