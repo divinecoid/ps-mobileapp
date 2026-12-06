@@ -30,6 +30,51 @@ class OfflineSaleService {
     }
   }
 
+  static Future<Map<String, dynamic>> _get(String path,
+      Map<String, dynamic> query, String fallback) async {
+    try {
+      final response = await ApiClient.dio
+          .get('/offline-sales/$path', queryParameters: query);
+      return {'success': true, 'data': response.data['data']};
+    } on DioException catch (e) {
+      return _error(e, fallback);
+    } catch (e) {
+      return {'success': false, 'message': 'Unexpected error: $e'};
+    }
+  }
+
+  static Map<String, dynamic> _filterQuery(Map<String, String> filters) => {
+        for (final e in filters.entries)
+          if (e.value.isNotEmpty) e.key: e.value,
+      };
+
+  /// Barang yang punya stok di gudang besar / kecil: data = list {model_id,
+  /// color_id, size_id, label, big_pieces, small_pieces}. [filters] memakai
+  /// kunci model_id / color_id / size_id.
+  static Future<Map<String, dynamic>> items(String search,
+          [Map<String, String> filters = const {}]) =>
+      _get(
+          'items',
+          {
+            if (search.trim().isNotEmpty) 'search': search.trim(),
+            ..._filterQuery(filters),
+          },
+          'Gagal memuat barang');
+
+  /// Pilihan filter Model / Warna / Ukuran yang masih punya stok dengan filter
+  /// lain yang sedang aktif: data = {models, colors, sizes}, tiap isi {id, name}.
+  static Future<Map<String, dynamic>> itemFilters(
+          [Map<String, String> filters = const {}]) =>
+      _get('item-filters', _filterQuery(filters), 'Gagal memuat filter');
+
+  /// Rak yang menyimpan satu barang: data = list {rack_id, code, name, type,
+  /// pieces}.
+  static Future<Map<String, dynamic>> racks(
+          String modelId, String colorId, String sizeId) =>
+      _get('racks',
+          {'model_id': modelId, 'color_id': colorId, 'size_id': sizeId},
+          'Gagal memuat rak');
+
   /// QR rak -> data['rack'] (id, code, name, warehouse, type BESAR|KECIL) dan
   /// data['items'] (stok rak gudang besar per model/warna/ukuran).
   static Future<Map<String, dynamic>> validateRack(String code) =>
@@ -41,8 +86,8 @@ class OfflineSaleService {
       _post('validate-barcode', {'barcode': barcode, 'rack_id': rackId},
           'Barcode tidak valid');
 
-  /// [items]: {rack_id, barcode} atau {rack_id, dozens, model_id, color_id,
-  /// size_id}, plus sell_price opsional.
+  /// [items]: {rack_id, barcode, model_id, color_id, size_id} per pcs rak kecil,
+  /// atau {rack_id, dozens, model_id, color_id, size_id} untuk rak besar.
   static Future<Map<String, dynamic>> submit({
     required List<Map<String, dynamic>> items,
     String? customerName,
