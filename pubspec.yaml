@@ -43,6 +43,7 @@ dependencies:
   intl: ^0.19.0
   blue_thermal_printer: ^1.2.3
   esc_pos_utils_plus: ^2.0.3
+  package_info_plus: ^9.0.1
 
 flutter_launcher_icons:
   android: true

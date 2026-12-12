@@ -1,7 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import '../api/http_client.dart';
 import '../state/auth_provider.dart';
+import '../utils/server_config.dart';
 import 'dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -19,6 +22,8 @@ class _LoginScreenState extends State<LoginScreen> {
   
   bool _loading = false;
   bool _obscurePassword = true;
+  ServerEnv _server = ServerConfig.active;
+  String _version = '';
   String? _errorMessage;
 
   @override
@@ -26,6 +31,11 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     _usernameFocusNode.addListener(() => setState(() {}));
     _passwordFocusNode.addListener(() => setState(() {}));
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) {
+        setState(() => _version = 'v${info.version} (${info.buildNumber})');
+      }
+    });
   }
 
   @override
@@ -329,6 +339,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
 
+                              _buildServerSelector(),
+
+                              SizedBox(height: 20),
+
                               // Username Input Field
                               _buildTextField(
                                 controller: _usernameController,
@@ -460,7 +474,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       
                       // Footer Version Text
                       Text(
-                        "PS MOBILE v0.0.1",
+                        _version.isEmpty ? "PS MOBILE" : "PS MOBILE $_version",
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 11,
@@ -477,6 +491,72 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildServerSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 6),
+          child: Text(
+            "Server",
+            style: TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        Row(
+          children: ServerEnv.values.map((env) {
+            final selected = env == _server;
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: env == ServerEnv.production ? 8 : 0),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _loading
+                      ? null
+                      : () async {
+                          setState(() => _server = env);
+                          await ApiClient.setServer(env);
+                        },
+                  child: Container(
+                    padding: EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: selected ? Colors.blue.shade50 : Color(0xFFF8FAFC),
+                      border: Border.all(
+                        color: selected ? Colors.blue.shade500 : Color(0xFFE2E8F0),
+                        width: selected ? 1.8 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          env.label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.blue.shade700 : Color(0xFF475569),
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          env.host,
+                          style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 

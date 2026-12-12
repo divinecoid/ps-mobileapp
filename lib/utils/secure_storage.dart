@@ -39,5 +39,10 @@ class AppStorage {
 
   static Future<String?> getUserName() => _read("user_name");
 
-  static Future<void> clear() => _storage.deleteAll();
+  static Future<void> clear() async {
+    // Jangan hapus pilihan server (server_env).
+    for (final k in ['access_token', 'refresh_token', 'user_id', 'user_name']) {
+      await _storage.delete(key: k);
+    }
+  }
 }

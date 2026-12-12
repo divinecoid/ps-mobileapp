@@ -1,24 +1,14 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../utils/secure_storage.dart';
 import '../utils/auth_event_bus.dart';
+import '../utils/server_config.dart';
 import 'endpoints.dart';
 
 class ApiClient {
   static Completer<bool>? _refreshCompleter;
 
-  static String get _baseUrl {
-    final apiUrl = dotenv.env['API_URL'];
-    if (apiUrl != null && apiUrl.isNotEmpty) {
-      return apiUrl.endsWith('/api') ? apiUrl : (apiUrl.endsWith('/') ? '${apiUrl}api' : '$apiUrl/api');
-    }
-    final baseAppUrl = dotenv.env['VITE_APP_BASE_URL'];
-    if (baseAppUrl != null && baseAppUrl.isNotEmpty) {
-      return baseAppUrl.endsWith('/') ? '${baseAppUrl}api' : '$baseAppUrl/api';
-    }
-    return 'http://localhost:8000/api';
-  }
+  static String get _baseUrl => ServerConfig.apiUrl;
 
   static final Dio dio = Dio(
     BaseOptions(
@@ -125,6 +115,13 @@ class ApiClient {
         ),
       );
     }
+  }
+
+  /// Pindah server backend (dipakai dari halaman login).
+  static Future<void> setServer(ServerEnv env) async {
+    await ServerConfig.save(env);
+    dio.options.baseUrl = ServerConfig.apiUrl;
+    _refreshDio.options.baseUrl = ServerConfig.apiUrl;
   }
 
   static void setToken(String? token) {

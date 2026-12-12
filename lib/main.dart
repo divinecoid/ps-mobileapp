@@ -9,6 +9,7 @@ import 'services/notification_manager.dart';
 // import 'state/dashboard_provider.dart';
 import 'utils/secure_storage.dart';
 import 'utils/auth_event_bus.dart';
+import 'utils/server_config.dart';
 import 'api/http_client.dart';
 import 'screens/login_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -16,6 +17,8 @@ import 'screens/dashboard_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(); // Load .env file
+  await ServerConfig.load();
+  ApiClient.dio.options.baseUrl = ServerConfig.apiUrl;
   runApp(MyApp());
 }
 
