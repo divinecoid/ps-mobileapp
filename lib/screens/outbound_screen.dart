@@ -34,6 +34,9 @@ class _OutboundScreenState extends State<OutboundScreen> {
   // Grouped products by SKU-Color-Size
   List<GroupedProductItem> _groupedProducts = [];
 
+  // Packs in this order: pieces per pack -> number of packs
+  Map<int, int> _packCounts = {};
+
   @override
   void initState() {
     super.initState();
@@ -161,6 +164,7 @@ class _OutboundScreenState extends State<OutboundScreen> {
         final items = response['data']['items'] as List;
 
         final List<Map<String, dynamic>> expandedItems = [];
+        final Map<int, int> packCounts = {};
         for (var item in items) {
           final id = (item['id'] ?? '').toString();
           final sku = (item['sku'] ?? '').toString().trim();
@@ -180,6 +184,10 @@ class _OutboundScreenState extends State<OutboundScreen> {
               'item_index': itemIndex,
             });
           } else {
+            // One pack is qty 1 on the label but several pieces to pick
+            if (parsed.length > 1 && sku.startsWith('PAKET')) {
+              packCounts[parsed.length] = (packCounts[parsed.length] ?? 0) + 1;
+            }
             for (var p in parsed) {
               final displayParts = [
                 p.sku,
@@ -225,11 +233,14 @@ class _OutboundScreenState extends State<OutboundScreen> {
           // Create unique key for grouping
           final key = '$sku|$color|$size';
 
-          // Create display name
+          // Create display name. Staff compare it with the label, so where an
+          // alias changed the wording, the label's own word is shown too.
+          String withLabel(String shown, String onLabel) =>
+              shown == onLabel ? shown : '$shown (resi: $onLabel)';
           final displayName = [
-            sku,
-            color,
-            size,
+            withLabel(sku, item['sku'] as String),
+            withLabel(color, item['color'] as String),
+            withLabel(size, item['size'] as String),
           ].where((s) => s.isNotEmpty).join(' - ');
 
           if (groupedMap.containsKey(key)) {
@@ -258,6 +269,7 @@ class _OutboundScreenState extends State<OutboundScreen> {
 
         setState(() {
           _groupedProducts = groupedMap.values.toList();
+          _packCounts = packCounts;
           _products = expandedItems
               .map(
                 (item) => Product(
@@ -1025,6 +1037,35 @@ class _OutboundScreenState extends State<OutboundScreen> {
                   ],
                 ),
                 SizedBox(height: 16),
+                for (final pack in _packCounts.entries)
+                  Container(
+                    width: double.infinity,
+                    margin: EdgeInsets.only(bottom: 12),
+                    padding: EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade50,
+                      border: Border.all(color: Colors.orange.shade700),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'PAKET isi ${pack.key}'
+                          '${pack.value > 1 ? ' × ${pack.value}' : ''}',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.orange.shade900,
+                          ),
+                        ),
+                        Text(
+                          '${pack.value} paket di resi = '
+                          '${pack.key * pack.value} pcs',
+                        ),
+                      ],
+                    ),
+                  ),
                 ...List.generate(_groupedProducts.length, (index) {
                   return _buildGroupedProductCard(index);
                 }),
