@@ -35,14 +35,19 @@ class ScannedBarcode {
     return type == 'PIECE' || type == 'P';
   }
 
-  // Validate if barcode matches expected variant (case-insensitive)
+  // Marketplace text often has stray spaces ("WPE 06  ( PENDEK )"), so
+  // neither case nor spacing decides whether two values are the same.
+  static String _comparable(String value) =>
+      value.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
+  // Validate if barcode matches expected variant (ignores case and spacing)
   bool matchesVariant(
     String expectedSku,
     String expectedColor,
     String expectedSize,
   ) {
-    return sku.trim().toLowerCase() == expectedSku.trim().toLowerCase() &&
-        color.trim().toLowerCase() == expectedColor.trim().toLowerCase() &&
-        size.trim().toLowerCase() == expectedSize.trim().toLowerCase();
+    return _comparable(sku) == _comparable(expectedSku) &&
+        _comparable(color) == _comparable(expectedColor) &&
+        _comparable(size) == _comparable(expectedSize);
   }
 }
